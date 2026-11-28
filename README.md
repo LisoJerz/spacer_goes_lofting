@@ -66,7 +66,7 @@ The tool is designed so that anyone can use it — keeping the workflow simple, 
 
 > *Note 2: The features above are described in the context of **SPACER GOES FISHING** — for other projects, the same geometry and metadata workflow can be adapted to completely different use cases.*
 
-## Ship Data Format
+## Ship & Project Formats
 **SPACER GOES LOFTING** uses a custom `.loft` file format — a structured, human-readable text format inspired by **JSON** and **SVG**.
 
 Its main goal is to store **2D shape geometry** enriched with **depth data** and **custom metadata** in a single file:
@@ -76,7 +76,9 @@ Its main goal is to store **2D shape geometry** enriched with **depth data** and
 - **Metadata:** Structured key-value properties attached to the whole file or individual shapes, such as parameters, tags, or editor data (similar to JSON).
 - **Human-Readable:** Plain-text structure that is easy to inspect, parse, and track in Git.
 
-> *Note: The `.loft` specification is currently a work in progress and subject to change.*
+Alongside `.loft`, **SPACER GOES LOFTING** also uses `.sgl` project files — a simple file that links to multiple `.loft` files at once. Instead of copying ship data, it just remembers which ships belong to the project and where each one sits on the 2D grid. This makes it easy to lay out an entire fleet on a single shared canvas, work on several ships in one session, and compare their sizes side by side.
+
+> *Note: The `.loft` and `.sgl` specifications are currently a work in progress and subject to change.*
 
 ## Controls & Workflow
 *Not yet relevant — the editor is still in early development, and its tools, shortcuts, and workflow are actively changing. This section will be documented once the core editing loop is in place.*
