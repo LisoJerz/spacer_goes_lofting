@@ -1,0 +1,169 @@
+use crate::assets::AppTextures;
+use crate::ship::ShipDocument;
+use crate::storage::{self, OpenedFile, ProjectFile};
+use crate::theme;
+use crate::ui::canvas::CanvasState;
+use crate::ui::{self, AppAction, UiView};
+use eframe::egui;
+use std::path::PathBuf;
+
+const DEFAULT_SHIP_SPACING: f32 = 6.0;
+
+pub struct SpacerGoesLoftingApp {
+	theme_color: egui::Color32,
+	textures: Option<AppTextures>,
+	open_ships: Vec<ShipDocument>,
+	current_project: Option<PathBuf>,
+	next_ship_id: usize,
+	canvas: CanvasState,
+}
+
+impl Default for SpacerGoesLoftingApp {
+	fn default() -> Self {
+		Self {
+			theme_color: theme::DEFAULT_THEME_COLOR,
+			textures: None,
+			open_ships: Vec::new(),
+			current_project: None,
+			next_ship_id: 1,
+			canvas: CanvasState::default(),
+		}
+	}
+}
+
+impl SpacerGoesLoftingApp {
+	pub fn new() -> Self {
+		Self::default()
+	}
+
+	fn next_ship_slot(&self) -> (usize, [f32; 2]) {
+		let idx = self.open_ships.len();
+		let grid_pos = [idx as f32*DEFAULT_SHIP_SPACING, 0.0];
+		(idx, grid_pos)
+	}
+
+	pub fn add_new_ship(&mut self) {
+		let (idx, grid_pos) = self.next_ship_slot();
+		let doc = ShipDocument::new_empty(self.next_ship_id, idx, grid_pos);
+		self.next_ship_id += 1;
+		self.open_ships.push(doc);
+	}
+
+	pub fn add_loaded_ship(&mut self, file: storage::LoftFile) {
+		let (idx, grid_pos) = self.next_ship_slot();
+		let doc = ShipDocument::from_loft(file.path, file.content, idx, grid_pos);
+		self.open_ships.push(doc);
+	}
+
+	pub fn open_path(&mut self, path: PathBuf) -> Result<(), String> {
+		match storage::load_file(path)? {
+			OpenedFile::Loft(file) => {
+				println!(
+					"Loaded ship: {:?} ({} bytes)",
+					file.path,
+					file.content.len()
+				);
+				self.add_loaded_ship(file);
+				Ok(())
+			}
+			OpenedFile::Project(project) => {
+				self.switch_to_project(project)?;
+				println!("Switched to project: {:?}", self.current_project);
+				Ok(())
+			}
+		}
+	}
+
+	pub fn switch_to_project(&mut self, project: ProjectFile) -> Result<(), String> {
+		if let Some(prev_path) = &self.current_project
+			&& prev_path != &project.path
+		{
+			storage::write_project_file(prev_path, &self.open_ships)?;
+		}
+
+		self.open_ships = project
+			.ships
+			.into_iter()
+			.enumerate()
+			.map(|(i, entry)| {
+				ShipDocument::from_project_entry(entry.name, entry.path, i, entry.grid_pos)
+			})
+			.collect();
+
+		let max_id = self
+			.open_ships
+			.iter()
+			.filter_map(ShipDocument::generated_id)
+			.max()
+			.unwrap_or(0);
+		self.next_ship_id = max_id + 1;
+
+		self.current_project = Some(project.path);
+		Ok(())
+	}
+
+	pub fn save_project_to(&mut self, path: PathBuf) -> Result<(), String> {
+		storage::write_project_file(&path, &self.open_ships)?;
+		println!("Saved project: {path:?}");
+		self.current_project = Some(path);
+		Ok(())
+	}
+
+	fn status_text(&self) -> Option<String> {
+		let proj_name = self
+			.current_project
+			.as_ref()
+			.and_then(|p| p.file_name())
+			.and_then(|n| n.to_str());
+
+		match (proj_name, self.open_ships.len()) {
+			(Some(proj), 0) => Some(format!("[{proj}]")),
+			(Some(proj), n) => Some(format!("[{proj} | Ships: {n}]")),
+			(None, 0) => None,
+			(None, 1) => Some(format!("[{}]", self.open_ships[0].name)),
+			(None, n) => Some(format!("[Open: {n}]")),
+		}
+	}
+
+	fn handle_action(&mut self, action: AppAction) {
+		let result = match action {
+			AppAction::NewShip => {
+				self.add_new_ship();
+				Ok(())
+			}
+			AppAction::OpenFile => match storage::dialogs::pick_file_to_open() {
+				Some(path) => self.open_path(path),
+				None => Ok(()),
+			},
+			AppAction::SaveProject => match storage::dialogs::pick_project_save_path() {
+				Some(path) => self.save_project_to(path),
+				None => Ok(()),
+			},
+			AppAction::SaveFleet => Ok(()),
+		};
+
+		if let Err(err) = result {
+			eprintln!("{err}");
+		}
+	}
+}
+
+impl eframe::App for SpacerGoesLoftingApp {
+	fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+		let status_text = self.status_text();
+		let textures = self
+			.textures
+			.get_or_insert_with(|| AppTextures::load(ui.ctx()));
+
+		let view = UiView {
+			theme_color: self.theme_color,
+			status_text: status_text.as_deref(),
+			ships: &self.open_ships,
+			textures,
+		};
+
+		if let Some(action) = ui::draw(view, &mut self.canvas, ui) {
+			self.handle_action(action);
+		}
+	}
+}
