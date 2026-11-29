@@ -2,7 +2,7 @@ pub mod canvas;
 pub mod ribbon;
 pub mod window;
 
-use crate::assets::AppTextures;
+use crate::assets::{AppCursors, AppTextures};
 use crate::ship::ShipDocument;
 use crate::ui::canvas::CanvasState;
 use eframe::egui;
@@ -47,6 +47,17 @@ pub fn draw(view: UiView<'_>, canvas: &mut CanvasState, ui: &mut egui::Ui) -> Op
 
 	canvas::draw_canvas(canvas, view.ships, ui);
 	window::handle_window_resize(ui, window_rect);
+	apply_cursor_style(ui.ctx(), &view.textures.cursors);
 
 	action
+}
+
+fn apply_cursor_style(ctx: &egui::Context, cursors: &AppCursors) {
+	let icon = ctx.output(|o| o.cursor_icon);
+	let custom = match icon {
+		egui::CursorIcon::Default => Some(cursors.default.clone()),
+		egui::CursorIcon::PointingHand => Some(cursors.pointer.clone()),
+		_ => None,
+	};
+	ctx.set_cursor_image(custom);
 }

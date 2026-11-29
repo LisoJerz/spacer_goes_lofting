@@ -123,6 +123,9 @@ fn draw_section(
 
 fn ribbon_button(ui: &mut egui::Ui, size: [f32; 2], label: &str) -> egui::Response {
 	let response = ui.add_sized(size, egui::Button::new("").stroke(egui::Stroke::NONE));
+	if response.hovered() {
+		ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+	}
 
 	if ui.is_rect_visible(response.rect) {
 		let text_color = ui.style().interact(&response).text_color();

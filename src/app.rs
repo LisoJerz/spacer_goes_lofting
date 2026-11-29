@@ -154,6 +154,7 @@ impl eframe::App for SpacerGoesLoftingApp {
 		let textures = self
 			.textures
 			.get_or_insert_with(|| AppTextures::load(ui.ctx()));
+		textures.cursors.ensure_scale(ui.ctx().pixels_per_point());
 
 		let view = UiView {
 			theme_color: self.theme_color,

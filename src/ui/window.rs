@@ -160,6 +160,7 @@ fn window_control_button(
 	let (rect, response) = ui.allocate_exact_size(button_size, sense);
 
 	let bg_color = if interactive && response.hovered() {
+		ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
 		if is_close {
 			theme::CLOSE_BUTTON_HOVER
 		} else {

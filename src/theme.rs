@@ -57,5 +57,6 @@ pub fn setup_fonts(ctx: &egui::Context) {
 		style
 			.text_styles
 			.insert(egui::TextStyle::Button, spacers_font(24.0));
+		style.visuals.interact_cursor = Some(egui::CursorIcon::PointingHand);
 	});
 }
