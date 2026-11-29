@@ -13,6 +13,9 @@ pub enum AppAction {
 	OpenFile,
 	SaveProject,
 	SaveFleet,
+	BodyHull,
+	BodyFrame,
+	BodyBay,
 }
 
 #[derive(Clone, Copy)]

@@ -139,7 +139,10 @@ impl SpacerGoesLoftingApp {
 				Some(path) => self.save_project_to(path),
 				None => Ok(()),
 			},
-			AppAction::SaveFleet => Ok(()),
+			AppAction::SaveFleet
+			| AppAction::BodyHull
+			| AppAction::BodyFrame
+			| AppAction::BodyBay => Ok(()),
 		};
 
 		if let Err(err) = result {

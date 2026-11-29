@@ -7,7 +7,20 @@ const BUTTON_GAP: f32 = 6.0;
 const SECTION_PADDING: f32 = 6.0;
 const SECTION_CONTENT_HEIGHT: f32 = 76.0;
 const SECTION_LABEL_HEIGHT: f32 = 20.0;
-const NODE_SECTION_WIDTH: f32 = 200.0;
+const SEPARATOR_WIDTH: f32 = 1.0;
+
+const FILE_BUTTONS: [(&str, AppAction); 4] = [
+	("NEW", AppAction::NewShip),
+	("OPEN", AppAction::OpenFile),
+	("SAVE\n.SGL", AppAction::SaveProject),
+	("SAVE\nFLEET", AppAction::SaveFleet),
+];
+
+const BODY_BUTTONS: [(&str, AppAction); 3] = [
+	("HULL", AppAction::BodyHull),
+	("FRAME", AppAction::BodyFrame),
+	("BAY", AppAction::BodyBay),
+];
 
 pub fn draw_ribbon(ui: &mut egui::Ui, bg_color: egui::Color32) -> Option<AppAction> {
 	let full_width = ui.available_width();
@@ -35,7 +48,8 @@ pub fn draw_ribbon(ui: &mut egui::Ui, bg_color: egui::Color32) -> Option<AppActi
 		bg_color,
 	);
 
-	let min_content_width = section_width(4) + NODE_SECTION_WIDTH + 8.0;
+	let min_content_width =
+		section_width(FILE_BUTTONS.len()) + SEPARATOR_WIDTH + section_width(BODY_BUTTONS.len());
 	let layout_rect = egui::Rect::from_min_size(
 		toolbar_rect.min,
 		egui::vec2(
@@ -54,26 +68,26 @@ pub fn draw_ribbon(ui: &mut egui::Ui, bg_color: egui::Color32) -> Option<AppActi
 			ui.set_clip_rect(toolbar_rect.intersect(ui.clip_rect()));
 			ui.set_min_height(theme::RIBBON_HEIGHT);
 
-			triggered_action = draw_file_section(ui);
-			ui.separator();
-			draw_section(ui, "Node", NODE_SECTION_WIDTH, |_ui| {});
+			let file_action = draw_action_section(ui, "File", &FILE_BUTTONS);
+			ui.add(egui::Separator::default().spacing(SEPARATOR_WIDTH));
+			let body_action = draw_action_section(ui, "Body", &BODY_BUTTONS);
+
+			triggered_action = file_action.or(body_action);
 		},
 	);
 
 	triggered_action
 }
 
-fn draw_file_section(ui: &mut egui::Ui) -> Option<AppAction> {
+fn draw_action_section(
+	ui: &mut egui::Ui,
+	name: &str,
+	buttons: &[(&str, AppAction)],
+) -> Option<AppAction> {
 	let mut action = None;
-	let buttons = [
-		("NEW", AppAction::NewShip),
-		("OPEN", AppAction::OpenFile),
-		("SAVE\n.SGL", AppAction::SaveProject),
-		("SAVE\nFLEET", AppAction::SaveFleet),
-	];
 
-	draw_section(ui, "File", section_width(buttons.len()), |ui| {
-		for (i, (label, btn_action)) in buttons.into_iter().enumerate() {
+	draw_section(ui, name, section_width(buttons.len()), |ui| {
+		for (i, &(label, btn_action)) in buttons.iter().enumerate() {
 			if i > 0 {
 				ui.add_space(BUTTON_GAP);
 			}
