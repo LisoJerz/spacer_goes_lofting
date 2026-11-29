@@ -1,64 +1,21 @@
+pub mod part;
+pub mod zone;
+
+pub use crate::ship::part::PartNode;
+
 use crate::theme;
-use eframe::egui;
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 const DEFAULT_NAME_PREFIX: &str = "ship_";
 const DEFAULT_NAME_SUFFIX: &str = ".loft";
 
-#[allow(dead_code)]
-#[derive(Debug, Clone)]
-pub enum PartKind {
-	Cockpit,
-	Hull,
-	Engine,
-	Module(String),
-}
-
-#[allow(dead_code)]
-#[derive(Debug, Clone)]
-pub struct PartMetadata {
-	pub name: String,
-	pub depth: f32,
-	pub color: egui::Color32,
-	pub extra: BTreeMap<String, String>,
-}
-
-#[allow(dead_code)]
-#[derive(Debug, Clone)]
-pub struct PartNode {
-	pub kind: PartKind,
-	pub meta: PartMetadata,
-	pub children: Vec<PartNode>,
-}
-
-#[allow(dead_code)]
-impl PartNode {
-	pub fn new_cockpit(color: egui::Color32) -> Self {
-		Self {
-			kind: PartKind::Cockpit,
-			meta: PartMetadata {
-				name: "Cockpit".to_owned(),
-				depth: 0.0,
-				color,
-				extra: BTreeMap::new(),
-			},
-			children: Vec::new(),
-		}
-	}
-
-	pub fn attach(&mut self, child: PartNode) {
-		self.children.push(child);
-	}
-}
-
-#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct ShipDocument {
 	pub name: String,
 	pub path: Option<PathBuf>,
 	pub grid_pos: [f32; 2],
 	pub source: Option<String>,
+	pub is_saved: bool,
 	pub root: PartNode,
 }
 
@@ -69,19 +26,28 @@ impl ShipDocument {
 		color_index: usize,
 		grid_pos: [f32; 2],
 		source: Option<String>,
+		is_saved: bool,
 	) -> Self {
 		let color = theme::ship_color(color_index);
 		Self {
 			name,
 			path,
-			grid_pos,
+			grid_pos: zone::snap_to_grid(grid_pos),
 			source,
+			is_saved,
 			root: PartNode::new_cockpit(color),
 		}
 	}
 
 	pub fn new_empty(id: usize, color_index: usize, grid_pos: [f32; 2]) -> Self {
-		Self::new(Self::default_name(id), None, color_index, grid_pos, None)
+		Self::new(
+			Self::default_name(id),
+			None,
+			color_index,
+			grid_pos,
+			None,
+			false,
+		)
 	}
 
 	pub fn from_loft(
@@ -96,7 +62,7 @@ impl ShipDocument {
 			.unwrap_or("unknown.loft")
 			.to_owned();
 
-		Self::new(name, Some(path), color_index, grid_pos, Some(content))
+		Self::new(name, Some(path), color_index, grid_pos, Some(content), true)
 	}
 
 	pub fn from_project_entry(
@@ -104,8 +70,39 @@ impl ShipDocument {
 		path: Option<PathBuf>,
 		color_index: usize,
 		grid_pos: [f32; 2],
+		source: Option<String>,
 	) -> Self {
-		Self::new(name, path, color_index, grid_pos, None)
+		let is_saved = path.is_some() && source.is_some();
+		Self::new(name, path, color_index, grid_pos, source, is_saved)
+	}
+
+	pub fn mark_saved(&mut self, path: PathBuf, content: String) {
+		if let Some(file_name) = path.file_name().and_then(|n| n.to_str()) {
+			self.name = file_name.to_owned();
+		}
+		self.path = Some(path);
+		self.source = Some(content);
+		self.is_saved = true;
+	}
+
+	pub fn stem_name(&self) -> &str {
+		let bytes = self.name.as_bytes();
+		let suffix = DEFAULT_NAME_SUFFIX.as_bytes();
+		if bytes.len() > suffix.len()
+			&& bytes[bytes.len() - suffix.len()..].eq_ignore_ascii_case(suffix)
+		{
+			&self.name[..bytes.len() - suffix.len()]
+		} else {
+			&self.name
+		}
+	}
+
+	pub fn display_name(&self) -> String {
+		if self.is_saved {
+			self.name.clone()
+		} else {
+			format!("{}*", self.stem_name())
+		}
 	}
 
 	pub fn default_name(id: usize) -> String {

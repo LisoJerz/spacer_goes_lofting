@@ -1,5 +1,6 @@
 pub mod canvas;
 pub mod ribbon;
+pub mod ship_zone;
 pub mod window;
 
 use crate::assets::{AppCursors, AppTextures};
@@ -7,7 +8,7 @@ use crate::ship::ShipDocument;
 use crate::ui::canvas::CanvasState;
 use eframe::egui;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum AppAction {
 	NewShip,
 	OpenFile,
@@ -16,6 +17,8 @@ pub enum AppAction {
 	BodyHull,
 	BodyFrame,
 	BodyBay,
+	SaveShip(usize),
+	MoveShip { index: usize, grid_pos: [f32; 2] },
 }
 
 #[derive(Clone, Copy)]
@@ -31,7 +34,7 @@ pub fn draw(view: UiView<'_>, canvas: &mut CanvasState, ui: &mut egui::Ui) -> Op
 	ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
 
 	let separator_color = ui.style().visuals.panel_fill;
-	let action = ui
+	let ribbon_action = ui
 		.scope(|ui| {
 			ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
 			ui.visuals_mut().widgets.noninteractive.bg_stroke =
@@ -48,11 +51,11 @@ pub fn draw(view: UiView<'_>, canvas: &mut CanvasState, ui: &mut egui::Ui) -> Op
 		})
 		.inner;
 
-	canvas::draw_canvas(canvas, view.ships, ui);
+	let canvas_action = canvas::draw_canvas(canvas, view.ships, window_rect, ui);
 	window::handle_window_resize(ui, window_rect);
 	apply_cursor_style(ui.ctx(), &view.textures.cursors);
 
-	action
+	ribbon_action.or(canvas_action)
 }
 
 fn apply_cursor_style(ctx: &egui::Context, cursors: &AppCursors) {

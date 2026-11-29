@@ -9,6 +9,19 @@ fn base_dialog() -> rfd::FileDialog {
 	}
 }
 
+fn ensure_extension(mut path: PathBuf, ext: &str) -> PathBuf {
+	let has_ext = path
+		.extension()
+		.and_then(|e| e.to_str())
+		.is_some_and(|e| e.eq_ignore_ascii_case(ext));
+
+	if !has_ext {
+		path.set_extension(ext);
+	}
+
+	path
+}
+
 pub fn pick_file_to_open() -> Option<PathBuf> {
 	base_dialog()
 		.set_title("Open ship (.loft) or project (.sgl)")
@@ -22,7 +35,7 @@ pub fn pick_file_to_open() -> Option<PathBuf> {
 }
 
 pub fn pick_project_save_path() -> Option<PathBuf> {
-	let mut path = base_dialog()
+	let path = base_dialog()
 		.set_title("Save project")
 		.add_filter(
 			format!("Spacer Goes Lofting Project (.{PROJECT_EXT})"),
@@ -31,14 +44,21 @@ pub fn pick_project_save_path() -> Option<PathBuf> {
 		.set_file_name(format!("project.{PROJECT_EXT}"))
 		.save_file()?;
 
-	let has_project_ext = path
-		.extension()
-		.and_then(|e| e.to_str())
-		.is_some_and(|e| e.eq_ignore_ascii_case(PROJECT_EXT));
+	Some(ensure_extension(path, PROJECT_EXT))
+}
 
-	if !has_project_ext {
-		path.set_extension(PROJECT_EXT);
-	}
+pub fn pick_loft_save_path(default_name: &str) -> Option<PathBuf> {
+	let file_name = if default_name.is_empty() {
+		format!("ship.{LOFT_EXT}")
+	} else {
+		default_name.to_owned()
+	};
 
-	Some(path)
+	let path = base_dialog()
+		.set_title("Save ship (.loft)")
+		.add_filter(format!("Ship (.{LOFT_EXT})"), &[LOFT_EXT])
+		.set_file_name(file_name)
+		.save_file()?;
+
+	Some(ensure_extension(path, LOFT_EXT))
 }
