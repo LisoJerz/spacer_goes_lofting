@@ -9,14 +9,17 @@ const MINIMIZE_SVG: &[u8] = include_bytes!("../svg/minimize.svg");
 const RESTORE_SVG: &[u8] = include_bytes!("../svg/restoredown.svg");
 const CURSOR_DEFAULT_SVG: &[u8] = include_bytes!("../svg/cursor/default.svg");
 const CURSOR_POINTER_SVG: &[u8] = include_bytes!("../svg/cursor/pointer.svg");
+const CURSOR_HULL_SVG: &[u8] = include_bytes!("../svg/cursor/hull.svg");
 
 const CURSOR_BASE_WIDTH: f32 = 16.0;
 const CURSOR_BASE_HEIGHT: f32 = 24.0;
+const CURSOR_HULL_BASE_SIZE: f32 = 20.0;
 
 pub struct AppCursors {
 	pixels_per_point: f32,
 	pub default: egui::CustomCursorImage,
 	pub pointer: egui::CustomCursorImage,
+	pub hull: egui::CustomCursorImage,
 }
 
 impl AppCursors {
@@ -24,11 +27,18 @@ impl AppCursors {
 		let scale = pixels_per_point.max(1.0);
 		let width = (CURSOR_BASE_WIDTH*scale).round().max(1.0) as u32;
 		let height = (CURSOR_BASE_HEIGHT*scale).round().max(1.0) as u32;
+		let hull_size = (CURSOR_HULL_BASE_SIZE*scale).round().max(1.0) as u32;
 
 		Self {
 			pixels_per_point,
 			default: render_cursor_svg(CURSOR_DEFAULT_SVG, width, height, [8.0/128.0, 8.0/192.0]),
-			pointer: render_cursor_svg(CURSOR_POINTER_SVG, width, height, [48.0/128.0, 8.0/192.0]),
+			pointer: render_cursor_svg(
+				CURSOR_POINTER_SVG,
+				width,
+				height,
+				[48.0/128.0, 8.0/192.0],
+			),
+			hull: render_cursor_svg(CURSOR_HULL_SVG, hull_size, hull_size, [0.5, 0.5]),
 		}
 	}
 

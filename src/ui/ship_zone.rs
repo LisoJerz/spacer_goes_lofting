@@ -1,7 +1,8 @@
 use crate::ship::{zone, ShipDocument};
 use crate::theme;
 use crate::ui::canvas::CanvasState;
-use crate::ui::AppAction;
+use crate::ui::hull_painter;
+use crate::ui::{ActiveTool, AppAction};
 use eframe::egui;
 
 #[derive(Clone, Copy)]
@@ -17,6 +18,7 @@ pub fn draw_all_zones(
 	interact_bounds: egui::Rect,
 	canvas: &mut CanvasState,
 	ships: &[ShipDocument],
+	active_tool: ActiveTool,
 ) -> Option<AppAction> {
 	let pending_move = update_active_drag(canvas, ships, canvas_rect, ui);
 	let mut action = pending_move.and_then(|(index, grid_pos)| {
@@ -37,6 +39,7 @@ pub fn draw_all_zones(
 			ships,
 			idx,
 			None,
+			active_tool,
 		) {
 			action = Some(act);
 		}
@@ -55,6 +58,7 @@ pub fn draw_all_zones(
 			ships,
 			idx,
 			override_pos,
+			active_tool,
 		) {
 			action = Some(act);
 		}
@@ -108,6 +112,7 @@ fn draw_single_zone(
 	ships: &[ShipDocument],
 	idx: usize,
 	override_pos: Option<[f32; 2]>,
+	active_tool: ActiveTool,
 ) -> Option<AppAction> {
 	let ship = &ships[idx];
 	let grid_pos = override_pos.unwrap_or(ship.grid_pos);
@@ -120,18 +125,26 @@ fn draw_single_zone(
 	let accent = ship.root.meta.color;
 	let rounding = egui::CornerRadius::same(7);
 
-	let ribbon_h = (28.0*canvas.zoom).clamp(18.0, 36.0).min(zone_rect.height());
+	let body_top_y = canvas
+		.grid_to_screen(canvas_rect, [grid_pos[0], grid_pos[1] - zone::ZONE_HALF_EXTENT_F])
+		.y
+		.clamp(zone_rect.min.y, zone_rect.max.y);
 	let ribbon_rect = egui::Rect::from_min_max(
 		zone_rect.min,
-		egui::pos2(zone_rect.max.x, zone_rect.min.y + ribbon_h),
+		egui::pos2(zone_rect.max.x, body_top_y),
+	);
+	let body_rect = egui::Rect::from_min_max(
+		egui::pos2(zone_rect.min.x, body_top_y),
+		zone_rect.max,
 	);
 
 	let pad = (3.0*canvas.zoom).clamp(2.0, 5.0);
 	let max_btn_w = (ribbon_rect.width() - pad*2.0).max(0.0);
 	let btn_w = (50.0*canvas.zoom.sqrt()).clamp(34.0, 62.0).min(max_btn_w);
-	let save_rect = egui::Rect::from_min_max(
-		egui::pos2(ribbon_rect.max.x - pad - btn_w, ribbon_rect.min.y + pad),
-		egui::pos2(ribbon_rect.max.x - pad, ribbon_rect.max.y - pad),
+	let btn_h = (ribbon_rect.height() - pad*2.0).clamp(0.0, 26.0);
+	let save_rect = egui::Rect::from_center_size(
+		egui::pos2(ribbon_rect.max.x - pad - btn_w*0.5, ribbon_rect.center().y),
+		egui::vec2(btn_w, btn_h),
 	);
 	let drag_rect = egui::Rect::from_min_max(
 		ribbon_rect.min,
@@ -200,6 +213,37 @@ fn draw_single_zone(
 	let sep_alpha = if is_dragging || drag_hovered { 220 } else { 140 };
 	let border_color =
 		egui::Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), sep_alpha);
+
+	let body_painter = painter.with_clip_rect(body_rect.intersect(canvas_rect));
+	if ship.hull.is_empty() {
+		let ship_pos = canvas.grid_to_screen(canvas_rect, grid_pos);
+		let ship_radius = (8.0*canvas.zoom).clamp(4.0, 22.0);
+		body_painter.circle_filled(ship_pos, ship_radius, accent);
+		body_painter.circle_stroke(
+			ship_pos,
+			ship_radius,
+			egui::Stroke::new(1.5, theme::CANVAS_BG),
+		);
+	} else {
+		hull_painter::draw_hull(&body_painter, canvas_rect, canvas, grid_pos, &ship.hull, accent);
+	}
+
+	if active_tool == ActiveTool::Hull
+		&& canvas.active_drag.is_none()
+		&& let Some(cell_action) = handle_hull_painting(
+			ui,
+			&body_painter,
+			canvas_rect,
+			body_rect.intersect(interact_bounds),
+			canvas,
+			ship,
+			idx,
+			grid_pos,
+		)
+	{
+		action = Some(cell_action);
+	}
+
 	painter.line_segment(
 		[
 			egui::pos2(ribbon_rect.min.x, ribbon_rect.max.y),
@@ -226,8 +270,8 @@ fn draw_single_zone(
 	)
 	.intersect(canvas_rect);
 
-	if title_clip.width() > 4.0 {
-		let font_size = (13.0*canvas.zoom.sqrt()).clamp(9.5, 16.0);
+	if title_clip.width() > 4.0 && ribbon_rect.height() >= 10.0 {
+		let font_size = (13.0*canvas.zoom.sqrt()).clamp(9.0, 16.0);
 		let label = ship.display_name();
 		painter.with_clip_rect(title_clip).text(
 			egui::pos2(title_clip.min.x, ribbon_rect.center().y),
@@ -238,7 +282,7 @@ fn draw_single_zone(
 		);
 	}
 
-	if save_rect.width() > 8.0 && save_rect.height() > 6.0 {
+	if save_rect.width() > 8.0 && save_rect.height() > 8.0 {
 		let btn_bg = if save_hovered {
 			theme::ZONE_SAVE_HOVER
 		} else {
@@ -263,14 +307,63 @@ fn draw_single_zone(
 		);
 	}
 
-	let ship_pos = canvas.grid_to_screen(canvas_rect, grid_pos);
-	let ship_radius = (8.0*canvas.zoom).clamp(4.0, 22.0);
-	painter.circle_filled(ship_pos, ship_radius, accent);
-	painter.circle_stroke(
-		ship_pos,
-		ship_radius,
-		egui::Stroke::new(1.5, theme::CANVAS_BG),
-	);
-
 	action
+}
+
+#[allow(clippy::too_many_arguments)]
+fn handle_hull_painting(
+	ui: &egui::Ui,
+	body_painter: &egui::Painter,
+	canvas_rect: egui::Rect,
+	clipped_body: egui::Rect,
+	canvas: &CanvasState,
+	ship: &ShipDocument,
+	ship_index: usize,
+	grid_pos: [f32; 2],
+) -> Option<AppAction> {
+	if clipped_body.width() <= 2.0 || clipped_body.height() <= 2.0 {
+		return None;
+	}
+
+	let (hover_pos, primary_down, secondary_down) = ui.input(|i| {
+		(
+			i.pointer.hover_pos(),
+			i.pointer.button_down(egui::PointerButton::Primary),
+			i.pointer.button_down(egui::PointerButton::Secondary),
+		)
+	});
+
+	let ptr = hover_pos?;
+	if !clipped_body.contains(ptr) {
+		return None;
+	}
+
+	let world_grid = canvas.screen_to_grid(canvas_rect, ptr);
+	let cell = [
+		(world_grid[0] - grid_pos[0]).floor() as i32,
+		(world_grid[1] - grid_pos[1]).floor() as i32,
+	];
+	if !zone::is_editable_cell(cell) {
+		return None;
+	}
+
+	let cell_rect = canvas.cell_screen_rect(canvas_rect, grid_pos, cell);
+	let filled = ship.hull.contains(cell);
+	hull_painter::draw_cell_hover(body_painter, cell_rect, ship.root.meta.color, filled);
+
+	if primary_down && !filled {
+		Some(AppAction::SetHullCell {
+			ship_index,
+			cell,
+			present: true,
+		})
+	} else if secondary_down && filled {
+		Some(AppAction::SetHullCell {
+			ship_index,
+			cell,
+			present: false,
+		})
+	} else {
+		None
+	}
 }
