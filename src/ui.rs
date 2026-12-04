@@ -1,11 +1,11 @@
+pub mod body_painter;
 pub mod canvas;
-pub mod hull_painter;
 pub mod ribbon;
 pub mod ship_zone;
 pub mod window;
 
 use crate::assets::{AppCursors, AppTextures};
-use crate::ship::ShipDocument;
+use crate::ship::{BodyKind, ShipDocument};
 use crate::ui::canvas::CanvasState;
 use eframe::egui;
 
@@ -14,6 +14,17 @@ pub enum ActiveTool {
 	#[default]
 	None,
 	Hull,
+	Bay,
+}
+
+impl ActiveTool {
+	pub fn body_kind(self) -> Option<BodyKind> {
+		match self {
+			Self::None => None,
+			Self::Hull => Some(BodyKind::Hull),
+			Self::Bay => Some(BodyKind::Bay),
+		}
+	}
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -28,10 +39,10 @@ pub enum AppAction {
 	CancelTool,
 	SaveShip(usize),
 	MoveShip { index: usize, grid_pos: [f32; 2] },
-	SetHullCell {
+	SetBodyCell {
 		ship_index: usize,
 		cell: [i32; 2],
-		present: bool,
+		kind: Option<BodyKind>,
 	},
 }
 
@@ -83,6 +94,7 @@ fn apply_cursor_style(ctx: &egui::Context, cursors: &AppCursors, active_tool: Ac
 	let custom = match icon {
 		egui::CursorIcon::Default => match active_tool {
 			ActiveTool::Hull => Some(cursors.hull.clone()),
+			ActiveTool::Bay => Some(cursors.bay.clone()),
 			ActiveTool::None => Some(cursors.default.clone()),
 		},
 		egui::CursorIcon::PointingHand => Some(cursors.pointer.clone()),

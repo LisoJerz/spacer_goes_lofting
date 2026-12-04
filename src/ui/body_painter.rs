@@ -1,4 +1,4 @@
-use crate::ship::hull::{HullShape, FILLET_RATIO};
+use crate::ship::{BodyKind, ShipBody};
 use crate::ui::canvas::CanvasState;
 use eframe::egui;
 use std::collections::BTreeSet;
@@ -6,61 +6,89 @@ use std::f32::consts::FRAC_PI_2;
 
 const ARC_STEPS: usize = 12;
 
-pub fn draw_hull(
+pub fn draw_body(
 	painter: &egui::Painter,
 	canvas_rect: egui::Rect,
 	canvas: &CanvasState,
 	ship_grid_pos: [f32; 2],
-	hull: &HullShape,
-	color: egui::Color32,
+	body: &ShipBody,
+	ship_color: egui::Color32,
 ) {
-	if hull.is_empty() {
+	if body.is_empty() {
 		return;
 	}
 
-	let mut mesh = egui::Mesh::default();
-	let mut edge_strokes: Vec<Vec<egui::Pos2>> = Vec::new();
 	let mut empty_neighbors: BTreeSet<[i32; 2]> = BTreeSet::new();
-
-	for [cx, cy] in hull.iter() {
+	for ([cx, cy], _) in body.iter() {
 		for neighbor in [[cx - 1, cy], [cx + 1, cy], [cx, cy - 1], [cx, cy + 1]] {
-			if !hull.contains(neighbor) {
+			if !body.contains_any(neighbor) {
 				empty_neighbors.insert(neighbor);
 			}
 		}
+	}
 
+	for layer_kind in [BodyKind::Bay, BodyKind::Hull] {
+		draw_layer(
+			painter,
+			canvas_rect,
+			canvas,
+			ship_grid_pos,
+			body,
+			&empty_neighbors,
+			layer_kind,
+			layer_kind.color(ship_color),
+		);
+	}
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_layer(
+	painter: &egui::Painter,
+	canvas_rect: egui::Rect,
+	canvas: &CanvasState,
+	ship_grid_pos: [f32; 2],
+	body: &ShipBody,
+	empty_neighbors: &BTreeSet<[i32; 2]>,
+	layer_kind: BodyKind,
+	color: egui::Color32,
+) {
+	let mut mesh = egui::Mesh::default();
+	let mut edge_strokes: Vec<Vec<egui::Pos2>> = Vec::new();
+	let ratio = layer_kind.fillet_ratio();
+
+	for [cx, cy] in body.cells_of(layer_kind) {
 		let rect = canvas.cell_screen_rect(canvas_rect, ship_grid_pos, [cx, cy]);
 		let center = rect.center();
-		let r = rect.width()*FILLET_RATIO;
+		let r = rect.width()*ratio;
 
 		let quadrants = [
 			(
 				rect.left_top(),
 				1.0_f32,
 				1.0_f32,
-				hull.contains([cx - 1, cy]),
-				hull.contains([cx, cy - 1]),
+				body.contains_any([cx - 1, cy]),
+				body.contains_any([cx, cy - 1]),
 			),
 			(
 				rect.right_top(),
 				-1.0_f32,
 				1.0_f32,
-				hull.contains([cx + 1, cy]),
-				hull.contains([cx, cy - 1]),
+				body.contains_any([cx + 1, cy]),
+				body.contains_any([cx, cy - 1]),
 			),
 			(
 				rect.left_bottom(),
 				1.0_f32,
 				-1.0_f32,
-				hull.contains([cx - 1, cy]),
-				hull.contains([cx, cy + 1]),
+				body.contains_any([cx - 1, cy]),
+				body.contains_any([cx, cy + 1]),
 			),
 			(
 				rect.right_bottom(),
 				-1.0_f32,
 				-1.0_f32,
-				hull.contains([cx + 1, cy]),
-				hull.contains([cx, cy + 1]),
+				body.contains_any([cx + 1, cy]),
+				body.contains_any([cx, cy + 1]),
 			),
 		];
 
@@ -90,9 +118,9 @@ pub fn draw_hull(
 		}
 	}
 
-	for [cx, cy] in empty_neighbors {
+	for &[cx, cy] in empty_neighbors {
 		let rect = canvas.cell_screen_rect(canvas_rect, ship_grid_pos, [cx, cy]);
-		let r = rect.width()*FILLET_RATIO;
+		let r = rect.width()*ratio;
 
 		let corners = [
 			(rect.left_top(), 1.0_f32, 1.0_f32, [-1, 0], [0, -1], [-1, -1]),
@@ -123,16 +151,25 @@ pub fn draw_hull(
 		];
 
 		for (corner, sx, sy, dx, dy, diag) in corners {
-			if hull.contains([cx + dx[0], cy + dx[1]])
-				&& hull.contains([cx + dy[0], cy + dy[1]])
-				&& hull.contains([cx + diag[0], cy + diag[1]])
-			{
+			let Some(kx) = body.get([cx + dx[0], cy + dx[1]]) else {
+				continue;
+			};
+			let Some(ky) = body.get([cx + dy[0], cy + dy[1]]) else {
+				continue;
+			};
+			if !body.contains_any([cx + diag[0], cy + diag[1]]) {
+				continue;
+			}
+			let spandrel_kind = kx.min(ky);
+			if spandrel_kind == layer_kind {
 				emit_concave_spandrel(&mut mesh, &mut edge_strokes, corner, sx, sy, r, color);
 			}
 		}
 	}
 
-	painter.add(egui::Shape::mesh(mesh));
+	if !mesh.vertices.is_empty() {
+		painter.add(egui::Shape::mesh(mesh));
+	}
 
 	let aa_stroke = egui::Stroke::new(1.0, color);
 	for chain in edge_strokes {
@@ -147,17 +184,31 @@ pub fn draw_hull(
 pub fn draw_cell_hover(
 	painter: &egui::Painter,
 	cell_rect: egui::Rect,
-	accent: egui::Color32,
-	already_filled: bool,
+	ship_color: egui::Color32,
+	tool_kind: BodyKind,
+	existing_kind: Option<BodyKind>,
 ) {
-	let r = (cell_rect.width()*FILLET_RATIO).round().clamp(1.0, 255.0) as u8;
+	let r = (cell_rect.width()*tool_kind.fillet_ratio())
+		.round()
+		.clamp(1.0, 255.0) as u8;
 	let rounding = egui::CornerRadius::same(r);
-	let alpha = if already_filled { 40 } else { 70 };
-	let fill = egui::Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), alpha);
-	let stroke_color =
-		egui::Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 190);
+	let preview_color = tool_kind.color(ship_color);
+	let same_already = existing_kind == Some(tool_kind);
+	let alpha = if same_already { 40 } else { 90 };
+	let fill = egui::Color32::from_rgba_unmultiplied(
+		preview_color.r(),
+		preview_color.g(),
+		preview_color.b(),
+		alpha,
+	);
+	let stroke_color = egui::Color32::from_rgba_unmultiplied(
+		ship_color.r(),
+		ship_color.g(),
+		ship_color.b(),
+		200,
+	);
 
-	if !already_filled {
+	if !same_already {
 		painter.rect_filled(cell_rect, rounding, fill);
 	}
 	painter.rect_stroke(

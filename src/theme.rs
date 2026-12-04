@@ -36,6 +36,11 @@ pub fn ship_color(index: usize) -> egui::Color32 {
 	SHIP_COLORS[index % SHIP_COLORS.len()]
 }
 
+pub fn scale_color_brightness(color: egui::Color32, factor: f32) -> egui::Color32 {
+	let scale = |channel: u8| ((channel as f32)*factor).round().clamp(0.0, 255.0) as u8;
+	egui::Color32::from_rgb(scale(color.r()), scale(color.g()), scale(color.b()))
+}
+
 pub fn spacers_font(size: f32) -> egui::FontId {
 	egui::FontId::new(size, egui::FontFamily::Name(SPACERS_FAMILY_NAME.into()))
 }

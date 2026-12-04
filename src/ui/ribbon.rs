@@ -84,7 +84,10 @@ pub fn draw_ribbon(
 }
 
 fn is_button_active(btn_action: AppAction, active_tool: ActiveTool) -> bool {
-	matches!((btn_action, active_tool), (AppAction::BodyHull, ActiveTool::Hull))
+	matches!(
+		(btn_action, active_tool),
+		(AppAction::BodyHull, ActiveTool::Hull) | (AppAction::BodyBay, ActiveTool::Bay)
+	)
 }
 
 fn draw_action_section(

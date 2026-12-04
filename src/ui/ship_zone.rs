@@ -1,7 +1,7 @@
-use crate::ship::{zone, ShipDocument};
+use crate::ship::{zone, BodyKind, ShipDocument};
 use crate::theme;
+use crate::ui::body_painter;
 use crate::ui::canvas::CanvasState;
-use crate::ui::hull_painter;
 use crate::ui::{ActiveTool, AppAction};
 use eframe::egui;
 
@@ -215,7 +215,7 @@ fn draw_single_zone(
 		egui::Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), sep_alpha);
 
 	let body_painter = painter.with_clip_rect(body_rect.intersect(canvas_rect));
-	if ship.hull.is_empty() {
+	if ship.body.is_empty() {
 		let ship_pos = canvas.grid_to_screen(canvas_rect, grid_pos);
 		let ship_radius = (8.0*canvas.zoom).clamp(4.0, 22.0);
 		body_painter.circle_filled(ship_pos, ship_radius, accent);
@@ -225,12 +225,12 @@ fn draw_single_zone(
 			egui::Stroke::new(1.5, theme::CANVAS_BG),
 		);
 	} else {
-		hull_painter::draw_hull(&body_painter, canvas_rect, canvas, grid_pos, &ship.hull, accent);
+		body_painter::draw_body(&body_painter, canvas_rect, canvas, grid_pos, &ship.body, accent);
 	}
 
-	if active_tool == ActiveTool::Hull
+	if let Some(tool_kind) = active_tool.body_kind()
 		&& canvas.active_drag.is_none()
-		&& let Some(cell_action) = handle_hull_painting(
+		&& let Some(cell_action) = handle_body_painting(
 			ui,
 			&body_painter,
 			canvas_rect,
@@ -239,6 +239,7 @@ fn draw_single_zone(
 			ship,
 			idx,
 			grid_pos,
+			tool_kind,
 		)
 	{
 		action = Some(cell_action);
@@ -311,7 +312,7 @@ fn draw_single_zone(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn handle_hull_painting(
+fn handle_body_painting(
 	ui: &egui::Ui,
 	body_painter: &egui::Painter,
 	canvas_rect: egui::Rect,
@@ -320,6 +321,7 @@ fn handle_hull_painting(
 	ship: &ShipDocument,
 	ship_index: usize,
 	grid_pos: [f32; 2],
+	tool_kind: BodyKind,
 ) -> Option<AppAction> {
 	if clipped_body.width() <= 2.0 || clipped_body.height() <= 2.0 {
 		return None;
@@ -348,20 +350,20 @@ fn handle_hull_painting(
 	}
 
 	let cell_rect = canvas.cell_screen_rect(canvas_rect, grid_pos, cell);
-	let filled = ship.hull.contains(cell);
-	hull_painter::draw_cell_hover(body_painter, cell_rect, ship.root.meta.color, filled);
+	let existing = ship.body.get(cell);
+	body_painter::draw_cell_hover(body_painter, cell_rect, ship.root.meta.color, tool_kind, existing);
 
-	if primary_down && !filled {
-		Some(AppAction::SetHullCell {
+	if primary_down && existing != Some(tool_kind) {
+		Some(AppAction::SetBodyCell {
 			ship_index,
 			cell,
-			present: true,
+			kind: Some(tool_kind),
 		})
-	} else if secondary_down && filled {
-		Some(AppAction::SetHullCell {
+	} else if secondary_down && existing.is_some() {
+		Some(AppAction::SetBodyCell {
 			ship_index,
 			cell,
-			present: false,
+			kind: None,
 		})
 	} else {
 		None

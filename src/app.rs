@@ -1,5 +1,5 @@
 use crate::assets::AppTextures;
-use crate::ship::{zone, HullShape, ShipDocument};
+use crate::ship::{zone, BodyKind, ShipBody, ShipDocument};
 use crate::storage::{self, OpenedFile, ProjectFile};
 use crate::theme;
 use crate::ui::canvas::CanvasState;
@@ -47,7 +47,7 @@ impl SpacerGoesLoftingApp {
 	pub fn add_loaded_ship(&mut self, file: storage::LoftFile) {
 		let idx = self.open_ships.len();
 		let grid_pos = zone::find_spawn_grid_pos(&self.open_ships);
-		let doc = ShipDocument::from_loft(file.path, file.content, file.hull, idx, grid_pos);
+		let doc = ShipDocument::from_loft(file.path, file.content, file.body, idx, grid_pos);
 		self.open_ships.push(doc);
 	}
 
@@ -59,10 +59,18 @@ impl SpacerGoesLoftingApp {
 		self.open_ships[index].grid_pos = resolved;
 	}
 
-	pub fn set_hull_cell(&mut self, ship_index: usize, cell: [i32; 2], present: bool) {
+	pub fn set_body_cell(&mut self, ship_index: usize, cell: [i32; 2], kind: Option<BodyKind>) {
 		if let Some(ship) = self.open_ships.get_mut(ship_index) {
-			ship.set_hull_cell(cell, present);
+			ship.set_body_cell(cell, kind);
 		}
+	}
+
+	fn toggle_tool(&mut self, tool: ActiveTool) {
+		self.active_tool = if self.active_tool == tool {
+			ActiveTool::None
+		} else {
+			tool
+		};
 	}
 
 	pub fn open_path(&mut self, path: PathBuf) -> Result<(), String> {
@@ -94,13 +102,13 @@ impl SpacerGoesLoftingApp {
 		let mut loaded: Vec<ShipDocument> = Vec::with_capacity(project.ships.len());
 		for (i, entry) in project.ships.into_iter().enumerate() {
 			let desired = entry.grid_pos;
-			let (source, hull) = match entry.path.as_deref().and_then(storage::try_read_loft_source)
+			let (source, body) = match entry.path.as_deref().and_then(storage::try_read_loft_source)
 			{
-				Some((src, h)) => (Some(src), h),
-				None => (None, HullShape::default()),
+				Some((src, b)) => (Some(src), b),
+				None => (None, ShipBody::default()),
 			};
 			let doc =
-				ShipDocument::from_project_entry(entry.name, entry.path, i, desired, source, hull);
+				ShipDocument::from_project_entry(entry.name, entry.path, i, desired, source, body);
 			let idx = loaded.len();
 			loaded.push(doc);
 			if !zone::is_zone_free(&loaded, Some(idx), loaded[idx].grid_pos) {
@@ -183,11 +191,11 @@ impl SpacerGoesLoftingApp {
 				None => Ok(()),
 			},
 			AppAction::BodyHull => {
-				self.active_tool = if self.active_tool == ActiveTool::Hull {
-					ActiveTool::None
-				} else {
-					ActiveTool::Hull
-				};
+				self.toggle_tool(ActiveTool::Hull);
+				Ok(())
+			}
+			AppAction::BodyBay => {
+				self.toggle_tool(ActiveTool::Bay);
 				Ok(())
 			}
 			AppAction::CancelTool => {
@@ -199,15 +207,15 @@ impl SpacerGoesLoftingApp {
 				self.move_ship(index, grid_pos);
 				Ok(())
 			}
-			AppAction::SetHullCell {
+			AppAction::SetBodyCell {
 				ship_index,
 				cell,
-				present,
+				kind,
 			} => {
-				self.set_hull_cell(ship_index, cell, present);
+				self.set_body_cell(ship_index, cell, kind);
 				Ok(())
 			}
-			AppAction::SaveFleet | AppAction::BodyFrame | AppAction::BodyBay => Ok(()),
+			AppAction::SaveFleet | AppAction::BodyFrame => Ok(()),
 		};
 
 		if let Err(err) = result {
