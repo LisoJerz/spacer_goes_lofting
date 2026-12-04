@@ -1,6 +1,8 @@
+pub mod body;
 pub mod part;
 pub mod zone;
 
+pub use crate::ship::body::{BodyKind, ShipBody};
 pub use crate::ship::part::PartNode;
 
 use crate::theme;
@@ -16,6 +18,7 @@ pub struct ShipDocument {
 	pub grid_pos: [f32; 2],
 	pub source: Option<String>,
 	pub is_saved: bool,
+	pub body: ShipBody,
 	pub root: PartNode,
 }
 
@@ -27,6 +30,7 @@ impl ShipDocument {
 		grid_pos: [f32; 2],
 		source: Option<String>,
 		is_saved: bool,
+		body: ShipBody,
 	) -> Self {
 		let color = theme::ship_color(color_index);
 		Self {
@@ -35,6 +39,7 @@ impl ShipDocument {
 			grid_pos: zone::snap_to_grid(grid_pos),
 			source,
 			is_saved,
+			body,
 			root: PartNode::new_cockpit(color),
 		}
 	}
@@ -47,12 +52,14 @@ impl ShipDocument {
 			grid_pos,
 			None,
 			false,
+			ShipBody::default(),
 		)
 	}
 
 	pub fn from_loft(
 		path: PathBuf,
 		content: String,
+		body: ShipBody,
 		color_index: usize,
 		grid_pos: [f32; 2],
 	) -> Self {
@@ -62,7 +69,15 @@ impl ShipDocument {
 			.unwrap_or("unknown.loft")
 			.to_owned();
 
-		Self::new(name, Some(path), color_index, grid_pos, Some(content), true)
+		Self::new(
+			name,
+			Some(path),
+			color_index,
+			grid_pos,
+			Some(content),
+			true,
+			body,
+		)
 	}
 
 	pub fn from_project_entry(
@@ -71,9 +86,22 @@ impl ShipDocument {
 		color_index: usize,
 		grid_pos: [f32; 2],
 		source: Option<String>,
+		body: ShipBody,
 	) -> Self {
 		let is_saved = path.is_some() && source.is_some();
-		Self::new(name, path, color_index, grid_pos, source, is_saved)
+		Self::new(name, path, color_index, grid_pos, source, is_saved, body)
+	}
+
+	pub fn set_body_cell(&mut self, cell: [i32; 2], kind: Option<BodyKind>) -> bool {
+		if !zone::is_editable_cell(cell) {
+			return false;
+		}
+		let changed = self.body.set(cell, kind);
+		if changed {
+			self.is_saved = false;
+			self.source = None;
+		}
+		changed
 	}
 
 	pub fn mark_saved(&mut self, path: PathBuf, content: String) {

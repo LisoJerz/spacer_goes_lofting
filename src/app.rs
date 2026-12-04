@@ -1,9 +1,9 @@
 use crate::assets::AppTextures;
-use crate::ship::{zone, ShipDocument};
+use crate::ship::{zone, BodyKind, ShipBody, ShipDocument};
 use crate::storage::{self, OpenedFile, ProjectFile};
 use crate::theme;
 use crate::ui::canvas::CanvasState;
-use crate::ui::{self, AppAction, UiView};
+use crate::ui::{self, ActiveTool, AppAction, UiView};
 use eframe::egui;
 use std::path::PathBuf;
 
@@ -13,6 +13,7 @@ pub struct SpacerGoesLoftingApp {
 	open_ships: Vec<ShipDocument>,
 	current_project: Option<PathBuf>,
 	next_ship_id: usize,
+	active_tool: ActiveTool,
 	canvas: CanvasState,
 }
 
@@ -24,6 +25,7 @@ impl Default for SpacerGoesLoftingApp {
 			open_ships: Vec::new(),
 			current_project: None,
 			next_ship_id: 1,
+			active_tool: ActiveTool::None,
 			canvas: CanvasState::new(),
 		}
 	}
@@ -45,7 +47,7 @@ impl SpacerGoesLoftingApp {
 	pub fn add_loaded_ship(&mut self, file: storage::LoftFile) {
 		let idx = self.open_ships.len();
 		let grid_pos = zone::find_spawn_grid_pos(&self.open_ships);
-		let doc = ShipDocument::from_loft(file.path, file.content, idx, grid_pos);
+		let doc = ShipDocument::from_loft(file.path, file.content, file.body, idx, grid_pos);
 		self.open_ships.push(doc);
 	}
 
@@ -55,6 +57,20 @@ impl SpacerGoesLoftingApp {
 		}
 		let resolved = zone::closest_free_grid_pos(&self.open_ships, index, desired_pos);
 		self.open_ships[index].grid_pos = resolved;
+	}
+
+	pub fn set_body_cell(&mut self, ship_index: usize, cell: [i32; 2], kind: Option<BodyKind>) {
+		if let Some(ship) = self.open_ships.get_mut(ship_index) {
+			ship.set_body_cell(cell, kind);
+		}
+	}
+
+	fn toggle_tool(&mut self, tool: ActiveTool) {
+		self.active_tool = if self.active_tool == tool {
+			ActiveTool::None
+		} else {
+			tool
+		};
 	}
 
 	pub fn open_path(&mut self, path: PathBuf) -> Result<(), String> {
@@ -86,8 +102,13 @@ impl SpacerGoesLoftingApp {
 		let mut loaded: Vec<ShipDocument> = Vec::with_capacity(project.ships.len());
 		for (i, entry) in project.ships.into_iter().enumerate() {
 			let desired = entry.grid_pos;
-			let source = entry.path.as_deref().and_then(storage::try_read_loft_source);
-			let doc = ShipDocument::from_project_entry(entry.name, entry.path, i, desired, source);
+			let (source, body) = match entry.path.as_deref().and_then(storage::try_read_loft_source)
+			{
+				Some((src, b)) => (Some(src), b),
+				None => (None, ShipBody::default()),
+			};
+			let doc =
+				ShipDocument::from_project_entry(entry.name, entry.path, i, desired, source, body);
 			let idx = loaded.len();
 			loaded.push(doc);
 			if !zone::is_zone_free(&loaded, Some(idx), loaded[idx].grid_pos) {
@@ -169,15 +190,32 @@ impl SpacerGoesLoftingApp {
 				Some(path) => self.save_project_to(path),
 				None => Ok(()),
 			},
+			AppAction::BodyHull => {
+				self.toggle_tool(ActiveTool::Hull);
+				Ok(())
+			}
+			AppAction::BodyBay => {
+				self.toggle_tool(ActiveTool::Bay);
+				Ok(())
+			}
+			AppAction::CancelTool => {
+				self.active_tool = ActiveTool::None;
+				Ok(())
+			}
 			AppAction::SaveShip(index) => self.save_ship(index),
 			AppAction::MoveShip { index, grid_pos } => {
 				self.move_ship(index, grid_pos);
 				Ok(())
 			}
-			AppAction::SaveFleet
-			| AppAction::BodyHull
-			| AppAction::BodyFrame
-			| AppAction::BodyBay => Ok(()),
+			AppAction::SetBodyCell {
+				ship_index,
+				cell,
+				kind,
+			} => {
+				self.set_body_cell(ship_index, cell, kind);
+				Ok(())
+			}
+			AppAction::SaveFleet | AppAction::BodyFrame => Ok(()),
 		};
 
 		if let Err(err) = result {
@@ -197,6 +235,7 @@ impl eframe::App for SpacerGoesLoftingApp {
 		let view = UiView {
 			theme_color: self.theme_color,
 			status_text: status_text.as_deref(),
+			active_tool: self.active_tool,
 			ships: &self.open_ships,
 			textures,
 		};

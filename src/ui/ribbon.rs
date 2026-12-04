@@ -1,5 +1,5 @@
 use crate::theme;
-use crate::ui::AppAction;
+use crate::ui::{ActiveTool, AppAction};
 use eframe::egui;
 
 const BUTTON_SIZE: [f32; 2] = [96.0, 64.0];
@@ -22,7 +22,11 @@ const BODY_BUTTONS: [(&str, AppAction); 3] = [
 	("BAY", AppAction::BodyBay),
 ];
 
-pub fn draw_ribbon(ui: &mut egui::Ui, bg_color: egui::Color32) -> Option<AppAction> {
+pub fn draw_ribbon(
+	ui: &mut egui::Ui,
+	bg_color: egui::Color32,
+	active_tool: ActiveTool,
+) -> Option<AppAction> {
 	let full_width = ui.available_width();
 	let (strip_rect, _) = ui.allocate_exact_size(
 		egui::vec2(full_width, theme::RIBBON_HEIGHT),
@@ -68,9 +72,9 @@ pub fn draw_ribbon(ui: &mut egui::Ui, bg_color: egui::Color32) -> Option<AppActi
 			ui.set_clip_rect(toolbar_rect.intersect(ui.clip_rect()));
 			ui.set_min_height(theme::RIBBON_HEIGHT);
 
-			let file_action = draw_action_section(ui, "File", &FILE_BUTTONS);
+			let file_action = draw_action_section(ui, "File", &FILE_BUTTONS, active_tool);
 			ui.add(egui::Separator::default().spacing(SEPARATOR_WIDTH));
-			let body_action = draw_action_section(ui, "Body", &BODY_BUTTONS);
+			let body_action = draw_action_section(ui, "Body", &BODY_BUTTONS, active_tool);
 
 			triggered_action = file_action.or(body_action);
 		},
@@ -79,10 +83,18 @@ pub fn draw_ribbon(ui: &mut egui::Ui, bg_color: egui::Color32) -> Option<AppActi
 	triggered_action
 }
 
+fn is_button_active(btn_action: AppAction, active_tool: ActiveTool) -> bool {
+	matches!(
+		(btn_action, active_tool),
+		(AppAction::BodyHull, ActiveTool::Hull) | (AppAction::BodyBay, ActiveTool::Bay)
+	)
+}
+
 fn draw_action_section(
 	ui: &mut egui::Ui,
 	name: &str,
 	buttons: &[(&str, AppAction)],
+	active_tool: ActiveTool,
 ) -> Option<AppAction> {
 	let mut action = None;
 
@@ -91,7 +103,8 @@ fn draw_action_section(
 			if i > 0 {
 				ui.add_space(BUTTON_GAP);
 			}
-			if ribbon_button(ui, BUTTON_SIZE, label).clicked() {
+			let active = is_button_active(btn_action, active_tool);
+			if ribbon_button(ui, BUTTON_SIZE, label, active).clicked() {
 				action = Some(btn_action);
 			}
 		}
@@ -135,14 +148,32 @@ fn draw_section(
 	});
 }
 
-fn ribbon_button(ui: &mut egui::Ui, size: [f32; 2], label: &str) -> egui::Response {
-	let response = ui.add_sized(size, egui::Button::new("").stroke(egui::Stroke::NONE));
+fn ribbon_button(
+	ui: &mut egui::Ui,
+	size: [f32; 2],
+	label: &str,
+	is_active: bool,
+) -> egui::Response {
+	let mut button = egui::Button::new("");
+	if is_active {
+		button = button
+			.fill(theme::RIBBON_BTN_ACTIVE_BG)
+			.stroke(egui::Stroke::new(1.5, egui::Color32::WHITE));
+	} else {
+		button = button.stroke(egui::Stroke::NONE);
+	}
+
+	let response = ui.add_sized(size, button);
 	if response.hovered() {
 		ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
 	}
 
 	if ui.is_rect_visible(response.rect) {
-		let text_color = ui.style().interact(&response).text_color();
+		let text_color = if is_active {
+			egui::Color32::WHITE
+		} else {
+			ui.style().interact(&response).text_color()
+		};
 		let font_id = theme::spacers_font(20.0);
 
 		let galleys: Vec<_> = label

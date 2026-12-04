@@ -2,7 +2,7 @@ use crate::ship::zone;
 use crate::ship::ShipDocument;
 use crate::theme;
 use crate::ui::ship_zone::{self, ZoneDrag};
-use crate::ui::AppAction;
+use crate::ui::{ActiveTool, AppAction};
 use eframe::egui;
 
 const MIN_ZOOM: f32 = 0.25;
@@ -41,9 +41,24 @@ impl CanvasState {
 	}
 
 	pub fn zone_screen_rect(&self, viewport: egui::Rect, grid_pos: [f32; 2]) -> egui::Rect {
-		let half = zone::ZONE_HALF_EXTENT_F;
-		let min = self.grid_to_screen(viewport, [grid_pos[0] - half, grid_pos[1] - half]);
-		let max = self.grid_to_screen(viewport, [grid_pos[0] + half, grid_pos[1] + half]);
+		let half_x = zone::ZONE_HALF_EXTENT_F;
+		let top_y = zone::ZONE_TOP_EXTENT_F;
+		let bot_y = zone::ZONE_HALF_EXTENT_F;
+		let min = self.grid_to_screen(viewport, [grid_pos[0] - half_x, grid_pos[1] - top_y]);
+		let max = self.grid_to_screen(viewport, [grid_pos[0] + half_x, grid_pos[1] + bot_y]);
+		egui::Rect::from_min_max(min, max)
+	}
+
+	pub fn cell_screen_rect(
+		&self,
+		viewport: egui::Rect,
+		ship_grid_pos: [f32; 2],
+		cell: [i32; 2],
+	) -> egui::Rect {
+		let gx = ship_grid_pos[0] + cell[0] as f32;
+		let gy = ship_grid_pos[1] + cell[1] as f32;
+		let min = self.grid_to_screen(viewport, [gx, gy]);
+		let max = self.grid_to_screen(viewport, [gx + 1.0, gy + 1.0]);
 		egui::Rect::from_min_max(min, max)
 	}
 
@@ -60,6 +75,7 @@ impl CanvasState {
 pub fn draw_canvas(
 	canvas: &mut CanvasState,
 	ships: &[ShipDocument],
+	active_tool: ActiveTool,
 	window_rect: egui::Rect,
 	ui: &mut egui::Ui,
 ) -> Option<AppAction> {
@@ -74,7 +90,7 @@ pub fn draw_canvas(
 	draw_origin_marker(&painter, rect, canvas);
 
 	let interact_bounds = compute_interact_bounds(ui, rect, window_rect);
-	ship_zone::draw_all_zones(ui, &painter, rect, interact_bounds, canvas, ships)
+	ship_zone::draw_all_zones(ui, &painter, rect, interact_bounds, canvas, ships, active_tool)
 }
 
 fn compute_interact_bounds(

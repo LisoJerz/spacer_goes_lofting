@@ -128,6 +128,34 @@ impl<'a> JsonReader<'a> {
 		Ok([x, y])
 	}
 
+	pub fn parse_i32(&mut self) -> Result<i32, String> {
+		self.skip_ws();
+		let start = self.pos;
+		if matches!(self.peek(), Some('+' | '-')) {
+			self.next_char();
+		}
+		while let Some(ch) = self.peek() {
+			if ch.is_ascii_digit() {
+				self.next_char();
+			} else {
+				break;
+			}
+		}
+		let slice = &self.src[start..self.pos];
+		slice
+			.parse::<i32>()
+			.map_err(|_| format!("Invalid integer: '{slice}'"))
+	}
+
+	pub fn parse_i32_pair(&mut self) -> Result<[i32; 2], String> {
+		self.expect('[')?;
+		let x = self.parse_i32()?;
+		self.expect(',')?;
+		let y = self.parse_i32()?;
+		self.expect(']')?;
+		Ok([x, y])
+	}
+
 	pub fn parse_object(
 		&mut self,
 		mut on_entry: impl FnMut(&str, &mut Self) -> Result<(), String>,

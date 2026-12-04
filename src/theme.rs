@@ -20,6 +20,7 @@ pub const SHIP_LABEL_TEXT: egui::Color32 = egui::Color32::from_rgb(220, 225, 232
 pub const ZONE_RIBBON_BG: egui::Color32 = egui::Color32::from_rgba_premultiplied(28, 32, 40, 240);
 pub const ZONE_SAVE_BG: egui::Color32 = egui::Color32::from_rgb(56, 78, 96);
 pub const ZONE_SAVE_HOVER: egui::Color32 = egui::Color32::from_rgb(83, 120, 147);
+pub const RIBBON_BTN_ACTIVE_BG: egui::Color32 = egui::Color32::from_rgb(20, 22, 26);
 pub const CLOSE_BUTTON_HOVER: egui::Color32 = egui::Color32::from_rgb(232, 17, 35);
 
 const SHIP_COLORS: [egui::Color32; 6] = [
@@ -33,6 +34,11 @@ const SHIP_COLORS: [egui::Color32; 6] = [
 
 pub fn ship_color(index: usize) -> egui::Color32 {
 	SHIP_COLORS[index % SHIP_COLORS.len()]
+}
+
+pub fn scale_color_brightness(color: egui::Color32, factor: f32) -> egui::Color32 {
+	let scale = |channel: u8| ((channel as f32)*factor).round().clamp(0.0, 255.0) as u8;
+	egui::Color32::from_rgb(scale(color.r()), scale(color.g()), scale(color.b()))
 }
 
 pub fn spacers_font(size: f32) -> egui::FontId {
